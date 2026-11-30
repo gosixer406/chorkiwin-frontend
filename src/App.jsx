@@ -10,6 +10,7 @@ import ExchangeReturn from './components/exchange-return';
 import OpenGame from './pages/open-game';
 import SingleTabGuard from './components/single-tab-guard';
 import { SplashCloser, StartupFallback } from './components/preloader';
+import PwaInstallBar from './components/pwa-install-bar';
 
 const loadNewIndex = () => import('./layout/new/index')
 const loadNewHome = () => import('./pages/new/home')
@@ -322,6 +323,7 @@ export default function App() {
             <RouterProvider key={routerKey} router={router} />
             <SplashCloser />
             <GameSession />
+            <PwaInstallBar />
           </Suspense>
         </AuthBootstrap>
       </div>

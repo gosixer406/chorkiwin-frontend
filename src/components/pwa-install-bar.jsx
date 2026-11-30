@@ -1,65 +1,31 @@
 import { useEffect, useState } from 'react'
-import { useSelector } from 'react-redux'
+import { promptPwaInstall } from '@/lib/pwa-install'
 
-const PROMPT_STORAGE_PREFIX = 'velki:pwa-install-prompt-seen:v4:'
-const INSTALLED_STORAGE_KEY = 'pwaInstalled'
+// Closing the bar hides it on this device for 24 hours; after that it shows
+// again on the next page load (for guests and players alike).
+const DISMISSED_STORAGE_KEY = 'velki:pwa-install-dismissed-at'
+const HIDE_FOR_MS = 24 * 60 * 60 * 1000
+
+function dismissedRecently() {
+    const dismissedAt = Number(window.localStorage.getItem(DISMISSED_STORAGE_KEY)) || 0
+    return Date.now() - dismissedAt < HIDE_FOR_MS
+}
 
 export default function PwaInstallBar() {
-    const isLoggedIn = useSelector((state) => state.auth.isLoggedIn)
-    const user = useSelector((state) => state.auth.user)
-    const [promptEvent, setPromptEvent] = useState(null)
-    const [shownForKey, setShownForKey] = useState(null)
-    const [guestDismissed, setGuestDismissed] = useState(false)
-    const userKey = String(user?.id || user?.username || 'authenticated-user')
-    const promptStorageKey = `${PROMPT_STORAGE_PREFIX}${userKey}`
+    const [hidden, setHidden] = useState(dismissedRecently)
     const isInstalled = window.matchMedia?.('(display-mode: standalone)').matches
         || window.navigator.standalone === true
-    const isEligible = !isInstalled
-    const isShown = isEligible && (
-        isLoggedIn
-            ? shownForKey === promptStorageKey
-            : !guestDismissed
-    )
+    const isShown = !isInstalled && !hidden
 
     useEffect(() => {
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('/service-worker.js').catch(() => undefined)
         }
 
-        const handlePrompt = (event) => {
-            event.preventDefault()
-            setPromptEvent(event)
-        }
-        const handleInstalled = () => {
-            window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1')
-            setShownForKey(null)
-            setPromptEvent(null)
-        }
-
-        window.addEventListener('beforeinstallprompt', handlePrompt)
+        const handleInstalled = () => setHidden(true)
         window.addEventListener('appinstalled', handleInstalled)
-        return () => {
-            window.removeEventListener('beforeinstallprompt', handlePrompt)
-            window.removeEventListener('appinstalled', handleInstalled)
-        }
+        return () => window.removeEventListener('appinstalled', handleInstalled)
     }, [])
-
-    useEffect(() => {
-        if (
-            !isEligible
-            || !isLoggedIn
-            || shownForKey === promptStorageKey
-            || window.localStorage.getItem(promptStorageKey) === '1'
-        ) return undefined
-
-        // Remember the first authenticated display on this device. Refreshing
-        // the page, returning from a game, or signing in again will not reopen it.
-        const timer = window.setTimeout(() => {
-            window.localStorage.setItem(promptStorageKey, '1')
-            setShownForKey(promptStorageKey)
-        }, 250)
-        return () => window.clearTimeout(timer)
-    }, [isEligible, isLoggedIn, promptStorageKey, shownForKey])
 
     useEffect(() => {
         if (!isShown) return undefined
@@ -75,40 +41,25 @@ export default function PwaInstallBar() {
     }, [isShown])
 
     const close = () => {
-        if (isLoggedIn) {
-            window.localStorage.setItem(promptStorageKey, '1')
-            setShownForKey(null)
-        } else {
-            setGuestDismissed(true)
-        }
+        window.localStorage.setItem(DISMISSED_STORAGE_KEY, String(Date.now()))
+        setHidden(true)
     }
 
     const install = async () => {
-        if (!promptEvent) {
-            window.alert('To install chorkix.com, open your browser menu and choose “Install app” or “Add to Home screen”.')
-            return
-        }
-
-        await promptEvent.prompt()
-        const choice = await promptEvent.userChoice
-        if (choice.outcome === 'accepted') {
-            window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1')
-            close()
-        }
-        setPromptEvent(null)
+        if ((await promptPwaInstall()) === 'accepted') close()
     }
 
     if (!isShown) return null
 
     return (
         <aside
-            aria-label="Install chorkix.com application"
+            aria-label="Install chorkiwin.com application"
             className="fixed inset-x-0 top-0 z-[99999] mx-auto flex h-14 w-full max-w-[430px] items-center border-b border-line bg-[linear-gradient(90deg,var(--c-page)_0%,var(--c-surface)_60%,var(--c-surface-2)_100%)] px-3 shadow-[0_2px_10px_rgba(0,0,0,0.35)] font-sans text-white"
         >
             <button type="button" onClick={close} aria-label="Close app install prompt" className="mr-3 shrink-0 border-0 bg-transparent p-0 text-[22px] font-normal leading-none text-white">✕</button>
-            <img src="/favicon.png" alt="chorkix.com" width="28" height="28" className="mr-3 size-8 shrink-0 rounded-lg object-fill ring-1 ring-gold/40" />
+            <img src="/favicon.png" alt="chorkiwin.com" width="28" height="28" className="mr-3 size-8 shrink-0 rounded-lg object-fill ring-1 ring-gold/40" />
             <div className="min-w-0 flex-1 leading-[1.2]">
-                <strong className="block text-sm font-bold">chorkix.com App</strong>
+                <strong className="block text-sm font-bold">chorkiwin.com App</strong>
                 <span className="block truncate text-xs text-ink-muted">Install our app for faster access!.</span>
             </div>
             <button type="button" onClick={install} className="ml-2 shrink-0 rounded-md border-0 bg-[linear-gradient(180deg,var(--c-gold-light)_0%,var(--c-gold)_45%,var(--c-gold-dark)_100%)] px-[18px] py-2 text-sm font-bold text-on-gold shadow-[0_0_10px_color-mix(in_srgb,var(--c-gold)_45%,transparent)]">Install</button>

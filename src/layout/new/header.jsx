@@ -10,7 +10,9 @@ import {
 } from "@/lib/refresh-account";
 import logo from "@/assets/img/logo/short_logo_3d.png";
 import LoadingDots from "@/components/loading-dots";
-
+import { useHasDepositNumbers } from "@/lib/agent-banking";
+import { promptPwaInstall } from "@/lib/pwa-install";
+import { CiSquarePlus } from "react-icons/ci";
 // Set once this page has fetched its first balance. Coming back to the
 // window (or the browser's back button restoring the page, which remounts
 // the header) must not fetch it again: the balance poll and the return sync
@@ -30,6 +32,8 @@ export default function Header() {
     2,
   );
   const exposure = Number(wallet.exposure ?? 0).toFixed(2);
+  // Deposit only when the upline Master Agent has added banking numbers.
+  const showDeposit = useHasDepositNumbers(isLoggedIn);
 
   const refreshAccount = useCallback(
     async ({ showLoader = false } = {}) => {
@@ -83,7 +87,7 @@ export default function Header() {
     <header className="velki-site-header velki-site-header-dark sticky top-0 z-60 flex w-full items-center justify-between border-b border-line bg-bar px-2 py-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <Link
         to="/"
-        className="ml-1 mr-6 h-8 w-24 shrink-0 sm:ml-3 sm:mr-7 sm:w-28"
+        className="mr-2 h-8 w-24 shrink-0 sm:w-28"
         aria-label="chorkix.com home"
       >
         <img
@@ -93,11 +97,11 @@ export default function Header() {
         />
       </Link>
       {isLoggedIn ? (
-        <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-          <div className="flex h-8 min-w-0 items-center gap-2 sm:h-9 sm:gap-2.5">
-            {/* Main and Exp on one line; one loader for both while refreshing. */}
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="flex h-8 min-w-0 items-center gap-1.5 sm:h-9 sm:gap-2">
+            {/* Main above Exp; one loader for both while refreshing. */}
             <div
-              className="flex shrink-0 items-center gap-2 whitespace-nowrap leading-none"
+              className="flex shrink-0 flex-col items-start justify-center gap-0.5 whitespace-nowrap leading-none"
               aria-busy={refreshing}
             >
               {refreshing ? (
@@ -108,7 +112,7 @@ export default function Header() {
                     <span className="font-medium text-ink-soft">Main: </span>৳
                     {balance}
                   </span>
-                  <span className="text-[11px] font-bold text-[#FF4D4F] sm:text-[12px]">
+                  <span className="text-[11px] font-bold pt-1 text-[#FF4D4F] sm:text-[12px]">
                     <span className="font-medium text-ink-soft">Exp: </span>৳
                     {exposure}
                   </span>
@@ -117,18 +121,32 @@ export default function Header() {
             </div>
             <Reload
               className="size-3.5! text-gold"
-              buttonClassName="grid size-6 shrink-0 place-items-center rounded-md border border-gold/70 transition-opacity hover:opacity-70 disabled:opacity-40 sm:size-7"
+              buttonClassName="grid size-6 shrink-0 place-items-center  border border-gold/70 transition-opacity hover:opacity-70 disabled:opacity-40 sm:size-7"
               onClick={() => refreshAccount({ showLoader: true })}
               label="Refresh balance"
             />
-            <Link
-              to="/dashboard/deposit"
-              aria-label="Deposit"
-              title="Deposit"
-              className="grid size-6 shrink-0 place-items-center rounded-md bg-green-500 text-white transition-opacity hover:opacity-80 sm:size-7"
+            {showDeposit && (
+              <Link
+                to="/dashboard/deposit"
+                aria-label="Deposit"
+                title="Deposit"
+                className="flex shrink-0 flex-col items-center justify-center gap-0.5  bg-[#5EA500] px-3 py-1 leading-none text-white transition-opacity hover:opacity-80"
+              >
+                <CiSquarePlus className="size-3.5" strokeWidth={2.5} />
+                <small className="text-[10px] -mt-1 leading-none">
+                  Deposit
+                </small>
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={promptPwaInstall}
+              aria-label="Install the app"
+              title="Install App"
+              className="grid size-6 shrink-0 place-items-center  bg-green-500 text-white transition-opacity hover:opacity-80 sm:size-7"
             >
               <ArrowDownToLine className="size-3.5" strokeWidth={2.5} />
-            </Link>
+            </button>
           </div>
         </div>
       ) : (
