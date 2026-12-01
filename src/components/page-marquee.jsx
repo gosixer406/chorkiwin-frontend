@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 
 export default function Marquee({
   children,
-  duration = 5,
+  // Scroll speed in pixels per second. Duration is derived from content
+  // width so longer announcements scroll at the same readable pace.
+  speed = 40,
   className = "text-black",
   groupClassName = "gap-x-1.5",
 }) {
@@ -24,11 +26,14 @@ export default function Marquee({
     return () => resizeObserver.disconnect();
   }, []);
 
+  const duration = width > 0 ? width / speed : 0;
+
   return (
     <div className={`overflow-hidden w-full font-bold text-xs ${className}`}>
       <motion.div
         className="flex w-max"
-        animate={{ x: [0, -width] }}
+        key={width}
+        animate={width > 0 ? { x: [0, -width] } : { x: 0 }}
         transition={{
           duration,
           ease: "linear",
