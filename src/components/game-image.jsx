@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { imageCandidates } from '@/lib/image-url'
 
-// Game artwork for cards: a card-sized Cloudinary copy (WebP/AVIF, 1x/2x),
+// Game artwork for cards: a card-sized CDN copy (WebP/AVIF, 1x/2x),
 // falling back to the original URLs and finally `placeholder` on error.
 // `priority` is for the first screen of cards: no lazy loading, high fetch priority.
 export default function GameImage({ src, fallback, placeholder, alt = '', width = 180, priority = false, className = '' }) {

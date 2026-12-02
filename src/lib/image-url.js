@@ -1,25 +1,33 @@
-// Card-sized game artwork from Cloudinary.
+// Card-sized game artwork, resized on the fly by the image CDN.
 //
-// * Backend game images are already Cloudinary URLs; their transformation is
-//   swapped for one sized to the card.
-// * Bundled artwork (/reference-games-v2, /game-icons) is mirrored on Cloudinary
-//   under game-catalog/web/<same path>. The local file stays as the fallback.
-// f_auto picks WebP/AVIF per browser, q_auto tunes quality, c_limit never upscales.
+// * Media (AWS S3) URLs — https://media.igmpgosynex.live/<key> — are resized
+//   with ?w=<px>; the CDN picks AVIF / WebP per browser.
+// * Older Cloudinary URLs still in the DB keep working: their transformation
+//   is swapped for one sized to the card (f_auto,q_auto,c_limit,w_<px>).
+// * Bundled artwork (/reference-games-v2, /game-icons) is mirrored on the media
+//   CDN under game-catalog/web/<same path>. The local file stays as the fallback.
+const MEDIA = String(import.meta.env.VITE_MEDIA_BASE_URL ?? 'https://media.igmpgosynex.live').trim().replace(/\/+$/, '')
 const CLOUD = String(import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || '').trim()
 const WEB_FOLDER = 'game-catalog/web'
 const MIRRORED_PREFIXES = ['/reference-games-v2/', '/game-icons/']
 
-const transform = (width) => `f_auto,q_auto,c_limit,w_${width}`
+const cloudinaryTransform = (width) => `f_auto,q_auto,c_limit,w_${width}`
 
 export function sizedImage(url, width) {
     if (!url) return ''
+    if (MEDIA && url.startsWith(`${MEDIA}/`)) {
+        return `${url.split('?')[0]}?w=${width}`
+    }
     if (url.includes('res.cloudinary.com/') && url.includes('/image/upload/')) {
         // Replace the backend's transformation segment (e.g. f_auto,q_auto,w_300) or insert one.
-        return url.replace(/\/image\/upload\/(?:[a-z]{1,3}_[^/]*\/)?/, `/image/upload/${transform(width)}/`)
+        return url.replace(/\/image\/upload\/(?:[a-z]{1,3}_[^/]*\/)?/, `/image/upload/${cloudinaryTransform(width)}/`)
     }
-    if (CLOUD && MIRRORED_PREFIXES.some((prefix) => url.startsWith(prefix))) {
-        const publicId = url.slice(1).replace(/\.[a-z0-9]+$/i, '')
-        return `https://res.cloudinary.com/${CLOUD}/image/upload/${transform(width)}/${WEB_FOLDER}/${encodeURI(publicId)}`
+    if (MIRRORED_PREFIXES.some((prefix) => url.startsWith(prefix))) {
+        if (MEDIA) return `${MEDIA}/${WEB_FOLDER}${encodeURI(url)}?w=${width}`
+        if (CLOUD) {
+            const publicId = url.slice(1).replace(/\.[a-z0-9]+$/i, '')
+            return `https://res.cloudinary.com/${CLOUD}/image/upload/${cloudinaryTransform(width)}/${WEB_FOLDER}/${encodeURI(publicId)}`
+        }
     }
     return url
 }
@@ -32,7 +40,7 @@ export function sizedSrcSet(url, width) {
 }
 
 /**
- * Ordered image candidates for a game card: sized Cloudinary copies first,
+ * Ordered image candidates for a game card: sized CDN copies first,
  * then the original URLs, then the placeholder.
  */
 export function imageCandidates(width, ...urls) {
