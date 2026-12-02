@@ -1,0 +1,90 @@
+name: Deploy chorkiwin-frontend to AWS (prod)
+
+# main → Contabo (deploy.yml, unchanged). prod → S3 + CloudFront (this file).
+# Domains: aws.chorkiwin.com + aws.chorkiwin.live (test) and, after the switch
+# in Cloudflare, chorkiwin.com, chorkiwin.live and their www.
+on:
+  push:
+    branches:
+      - prod
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-chorkiwin-frontend-aws
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::246686374022:role/gh-site-chorkiwin-deploy
+  BUCKET: gosixer-site-chorkiwin-246686374022
+  DISTRIBUTION_ID: E1IW0FIKNZWK4Z
+  SITE_URLS: https://aws.chorkiwin.com https://aws.chorkiwin.live
+  # Baked into the bundle at build time.
+  VITE_API_BASE_URL: https://mpl-api-aws.igmpgosynex.live
+  # chorkiwin.com and chorkiwin.live are one site in the backend. The build
+  # always asks for it, whatever domain it is opened on (test or real).
+  VITE_TENANT_DOMAIN: chorkiwin.com
+  # Older images in the DB are still Cloudinary URLs; new ones are on the media CDN.
+  VITE_CLOUDINARY_CLOUD_NAME: tjucqzq7
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC → AWS role (no stored AWS keys)
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      # Reported, not blocking: the Contabo deploy never ran lint.
+      - run: npm run lint
+        continue-on-error: true
+      - run: npm run build
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload to S3
+        run: |
+          set -euo pipefail
+          # 1. Hashed bundles first (immutable). No --delete: tabs still open
+          #    on the previous version keep loading their old chunks.
+          aws s3 sync dist/assets "s3://$BUCKET/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+          # 2. Other public files (game artwork, icons, …): one day.
+          aws s3 sync dist "s3://$BUCKET" --exclude "assets/*" --exclude "*.html" \
+            --exclude "service-worker.js" --exclude "manifest.*" \
+            --cache-control "public, max-age=86400"
+          # 3. HTML, service worker and manifests last, never cached: users
+          #    switch to the new version only once everything it references is
+          #    uploaded, and a service-worker change applies on the next visit.
+          aws s3 sync dist "s3://$BUCKET" --exclude "*" --include "*.html" \
+            --include "service-worker.js" --include "manifest.*" \
+            --cache-control "public, max-age=0, must-revalidate"
+
+      - name: Invalidate HTML in CloudFront
+        run: |
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/" "/index.html" "/service-worker.js" "/manifest.*" \
+            --query 'Invalidation.Id' --output text
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          for url in $SITE_URLS; do
+            html=$(curl -fsS "$url/")
+            grep -q '<div id="root"' <<<"$html" || { echo "❌ $url did not return the app"; exit 1; }
+            asset=$(grep -oE '/assets/[^"]+\.js' <<<"$html" | head -1)
+            curl -fsS -o /dev/null "$url$asset" && echo "✅ $url serves the new build ($asset)"
+          done
