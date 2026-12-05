@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test src/lib/*.test.js",
-    "preview": "vite preview"
+    "preview": "vite preview --port 3000 --strictPort",
+    "start": "vite build && vite preview --host 0.0.0.0 --port 3000 --strictPort"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.12.0",

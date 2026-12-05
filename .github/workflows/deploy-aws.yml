@@ -18,9 +18,9 @@ env:
   AWS_ROLE_ARN: arn:aws:iam::246686374022:role/gh-site-chorkiwin-deploy
   BUCKET: gosixer-site-chorkiwin-246686374022
   DISTRIBUTION_ID: E1IW0FIKNZWK4Z
-  SITE_URLS: https://aws.chorkiwin.com https://aws.chorkiwin.live
+  SITE_URLS: https://chorkiwin.com https://chorkiwin.live
   # Baked into the bundle at build time.
-  VITE_API_BASE_URL: https://mpl-api-aws.igmpgosynex.live
+  VITE_API_BASE_URL: https://mpl-api.igmpgosynex.live
   # chorkiwin.com and chorkiwin.live are one site in the backend. The build
   # always asks for it, whatever domain it is opened on (test or real).
   VITE_TENANT_DOMAIN: chorkiwin.com
