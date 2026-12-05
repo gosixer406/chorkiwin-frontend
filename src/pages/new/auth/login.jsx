@@ -79,8 +79,7 @@ function EyeIcon({ visible }) {
     >
       {visible ? (
         <>
-
-         <path
+          <path
             d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"
             stroke={stroke}
             strokeWidth="1.5"
@@ -88,18 +87,22 @@ function EyeIcon({ visible }) {
             strokeLinejoin="round"
           />
           <circle cx="12" cy="12" r="3" stroke={stroke} strokeWidth="1.5" />
-          
         </>
       ) : (
         <>
-         <path
+          <path
             d="M10.58 10.58A3 3 0 0 0 13.42 13.42M7.37 7.37C5.23 8.74 3.73 10.74 3 12c1.73 3.11 5 6 9 6a9.4 9.4 0 0 0 4.63-1.37M9 5.07A9.2 9.2 0 0 1 12 5c4 0 7.27 2.89 9 6a13.5 13.5 0 0 1-1.67 2.68"
             stroke={stroke}
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path d="M3 3l18 18" stroke={stroke} strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M3 3l18 18"
+            stroke={stroke}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </>
       )}
     </svg>
@@ -214,11 +217,16 @@ export default function Login() {
   const location = useLocation();
   const isLoggedIn = useSelector((state) => state.auth.isLoggedIn);
   const searchParams = new URLSearchParams(location.search);
-  const mode =
-    location.pathname.endsWith("/signup") ||
-    searchParams.get("mode") === "register"
+  // "promo": the hidden /sign-up page, where a Master Agent's promo code is
+  // required and the account is created under that agent.
+  const mode = location.pathname.endsWith("/sign-up")
+    ? "promo"
+    : location.pathname.endsWith("/signup") ||
+        searchParams.get("mode") === "register"
       ? "register"
       : "login";
+  const isRegister = mode !== "login";
+  const isPromo = mode === "promo";
   const [form, setForm] = useState(() => ({
     username: "",
     password: "",
@@ -226,12 +234,29 @@ export default function Login() {
     phone: "",
     first_name: "",
     last_name: "",
-    referral_code: searchParams.get("referral") || "",
+    referral_code: (
+      searchParams.get("promo") ||
+      searchParams.get("referral") ||
+      ""
+    ).toUpperCase(),
+    // /sign-up?refer=USERNAME: a player's referral link.
+    refer_code: (searchParams.get("refer") || searchParams.get("ref") || "")
+      .trim()
+      .toLowerCase(),
   }));
   const [remember, setRemember] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [showReferral, setShowReferral] = useState(() =>
     Boolean(searchParams.get("referral")),
+  );
+  // /sign-up: the promo code box, open when the link already carries a code.
+  const [showPromoCode, setShowPromoCode] = useState(() =>
+    Boolean(searchParams.get("promo") || searchParams.get("referral")),
+  );
+  // /sign-up: the referral code box under the promo code, open when the
+  // link already carries a code.
+  const [showReferCode, setShowReferCode] = useState(() =>
+    Boolean(searchParams.get("refer") || searchParams.get("ref")),
   );
   const [loading, setLoading] = useState(false);
   // Set when this device was signed out by a login on another device.
@@ -253,40 +278,41 @@ export default function Login() {
   // Every login lands on the home page.
   useEffect(() => {
     if (isLoggedIn) navigate("/", { replace: true });
-    else if (location.search && mode === "login") navigate("/login", { replace: true });
+    else if (location.search && mode === "login")
+      navigate("/login", { replace: true });
   }, [isLoggedIn, location.search, mode, navigate]);
 
   const update = (name) => (event) =>
     setForm((current) => ({ ...current, [name]: event.target.value }));
   const canSubmit = useMemo(() => {
-    if (
-      loading ||
-      !form.username.trim() ||
-      !form.password
-    )
-      return false;
+    if (loading || !form.username.trim() || !form.password) return false;
     if (mode === "login") return true;
-    return Boolean(
-      form.confirm_password &&
-      form.first_name.trim() &&
-      form.last_name.trim() &&
-      form.phone.trim() &&
-      agreed,
-    );
-  }, [form, loading, mode, agreed]);
+    if (isPromo && !form.referral_code.trim() && !form.refer_code.trim())
+      return false;
+    // First / last name and phone are optional; a phone, when typed, must be
+    // a full mobile number.
+    const phoneDigits = form.phone.trim().replace(/^0+/, "");
+    if (phoneDigits && phoneDigits.length < 10) return false;
+    return Boolean(form.confirm_password && agreed);
+  }, [form, loading, mode, agreed, isPromo]);
 
   const submit = async (event) => {
     event.preventDefault();
     setError("");
 
-    if (mode === "register" && form.password !== form.confirm_password) {
+    if (isRegister && form.password !== form.confirm_password) {
       setError("Passwords do not match.");
       return;
     }
 
     setLoading(true);
     try {
-      const path = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const path =
+        mode === "login"
+          ? "/api/auth/login"
+          : isPromo
+            ? "/api/auth/register-promo"
+            : "/api/auth/register";
       const payload =
         mode === "login"
           ? {
@@ -297,9 +323,19 @@ export default function Login() {
           : {
               username: form.username.trim(),
               password: form.password,
-              phone: `+880${form.phone.trim().replace(/^0+/, "")}`,
-              full_name: `${form.first_name.trim()} ${form.last_name.trim()}`,
-              referral_code: form.referral_code.trim() || undefined,
+              // Optional: left out when not typed.
+              phone: form.phone.trim()
+                ? `+880${form.phone.trim().replace(/^0+/, "")}`
+                : undefined,
+              full_name:
+                `${form.first_name.trim()} ${form.last_name.trim()}`.trim() ||
+                undefined,
+              ...(isPromo
+                ? {
+                    promo_code: form.referral_code.trim() || undefined,
+                    referral_code: form.refer_code.trim() || undefined,
+                  }
+                : { referral_code: form.referral_code.trim() || undefined }),
             };
       const response = await api.post(path, payload, { auth: false });
       const session = {
@@ -362,7 +398,7 @@ export default function Login() {
             }
           />
 
-          {mode === "register" && (
+          {isRegister && (
             <>
               <PasswordField
                 id="confirm_password"
@@ -377,8 +413,7 @@ export default function Login() {
                   value={form.first_name}
                   onChange={update("first_name")}
                   autoComplete="given-name"
-                  placeholder="First Name"
-                  required
+                  placeholder="First Name (optional)"
                   className={inputClassName}
                 />
               </Field>
@@ -388,8 +423,7 @@ export default function Login() {
                   value={form.last_name}
                   onChange={update("last_name")}
                   autoComplete="family-name"
-                  placeholder="Last Name"
-                  required
+                  placeholder="Last Name (optional)"
                   className={inputClassName}
                 />
               </Field>
@@ -417,8 +451,7 @@ export default function Login() {
                     }))
                   }
                   autoComplete="tel-national"
-                  placeholder="Contact Number"
-                  required
+                  placeholder="Contact Number (optional)"
                   className={`${inputClassName} text-[14px]`}
                 />
               </Field>
@@ -437,16 +470,81 @@ export default function Login() {
           </CheckBox>
         ) : (
           <>
-            <button
-              type="button"
-              onClick={() => setShowReferral((current) => !current)}
-              aria-expanded={showReferral}
-              className="mt-3 flex items-center gap-3 self-start font-poppins text-[14px] font-semibold text-white"
-            >
-              Enter Referral / Promo Code
-              <ChevronDownIcon open={showReferral} />
-            </button>
-            {showReferral && (
+            {isPromo ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPromoCode((current) => !current)}
+                  aria-expanded={showPromoCode}
+                  aria-controls="promo_code"
+                  className="mt-3 flex items-center gap-3 self-start font-poppins text-[14px] font-semibold text-white"
+                >
+                  Enter Promo Code
+                  <ChevronDownIcon open={showPromoCode} />
+                </button>
+                {showPromoCode && (
+                  <Field icon={<ShieldIcon />} className="mt-2.5">
+                    <input
+                      id="promo_code"
+                      value={form.referral_code}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          referral_code: event.target.value
+                            .toUpperCase()
+                            .replace(/[^A-Z0-9]/g, ""),
+                        }))
+                      }
+                      placeholder="Promo Code"
+                      required={!form.refer_code.trim()}
+                      className={inputClassName}
+                    />
+                  </Field>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowReferral((current) => !current)}
+                aria-expanded={showReferral}
+                className="mt-3 flex items-center gap-3 self-start font-poppins text-[14px] font-semibold text-white"
+              >
+                Enter Referral / Promo Code
+                <ChevronDownIcon open={showReferral} />
+              </button>
+            )}
+            {isPromo && (
+              <button
+                type="button"
+                onClick={() => setShowReferCode((current) => !current)}
+                aria-expanded={showReferCode}
+                aria-controls="refer_code"
+                className="mt-3 flex items-center gap-3 self-start font-poppins text-[14px] font-semibold text-white"
+              >
+                Enter Referral Code
+                <ChevronDownIcon open={showReferCode} />
+              </button>
+            )}
+            {isPromo && showReferCode && (
+              <Field icon={<ShieldIcon />} className="mt-2.5">
+                <input
+                  id="refer_code"
+                  value={form.refer_code}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      refer_code: event.target.value
+                        .replace(/[^\p{L}\p{N}]/gu, "")
+                        .toLowerCase(),
+                    }))
+                  }
+                  autoComplete="off"
+                  placeholder="Referral Code (optional)"
+                  className={inputClassName}
+                />
+              </Field>
+            )}
+            {!isPromo && showReferral && (
               <Field icon={<ShieldIcon />} className="mt-2.5">
                 <input
                   id="referral_code"

@@ -8,7 +8,6 @@ import { Copy } from 'lucide-react'
 import PageTitle from '@/components/dashboard/page-title'
 import poster from '@/assets/img/logo/referral-banner.png'
 import { api } from '@/lib/api'
-import { SIGNUP_URL } from '@/lib/links'
 
 // The API has sent the join time under several names; take whichever is present.
 function formatJoinDate(row) {
@@ -31,8 +30,11 @@ export default function Referral() {
             .catch((requestError) => setError(requestError.message))
     }, [])
 
-    // The username is the referral code; the QR encodes it.
+    // The username is the referral code. The invitation link opens this site's
+    // sign-up page with it filled in: the friend joins under the same agent as
+    // this player. The QR encodes the link.
     const code = user?.username || data?.code || ''
+    const inviteUrl = code ? `${window.location.origin}/sign-up?refer=${encodeURIComponent(code)}` : ''
     const invitedUsers = data?.invited_users || data?.tree_users || []
 
     async function copy(value, text) {
@@ -42,8 +44,8 @@ export default function Referral() {
 
     async function share() {
         try {
-            if (navigator.share) await navigator.share({ title: 'Join chorkix.com', text: `Use my invitation code ${code}`, url: SIGNUP_URL })
-            else await copy(code, 'Invitation code copied')
+            if (navigator.share) await navigator.share({ title: 'Join chorkix.com', text: `Use my invitation code ${code}`, url: inviteUrl })
+            else await copy(inviteUrl, 'Invitation link copied')
         } catch {
             // The user closed the share sheet.
         }
@@ -95,7 +97,7 @@ export default function Referral() {
                             <div className="flex shrink-0 flex-col items-center gap-2 border-r border-line-strong pr-2">
                                 <span className="font-poppins text-[11px] font-medium">Invitation QR Code</span>
                                 <div className="rounded-[3px] border-2 border-gold bg-white p-1">
-                                    {code ? <QRCodeSVG value={code} size={96} level="M" /> : <div className="size-[96px]" />}
+                                    {inviteUrl ? <QRCodeSVG value={inviteUrl} size={96} level="M" /> : <div className="size-[96px]" />}
                                 </div>                            </div>
                             <div className="flex min-w-0 flex-1 flex-col pl-2">
                                 <span className="font-poppins text-[11px] font-medium">Invitation URL</span>
@@ -106,6 +108,11 @@ export default function Referral() {
                                     <button type="button" onClick={() => copy(code, 'Invitation code copied')} disabled={!code} aria-label="Copy invitation code" className="shrink-0 text-ink-muted hover:text-gold"><Copy className="size-5 -scale-x-100" /></button>
                                 </div>
                             </div>
+                        </div>
+                        <span className="mt-4 block font-poppins text-[11px] font-medium">Invitation Link</span>
+                        <div className="mt-2 flex h-[44px] items-center justify-between gap-2 rounded-md border border-line bg-page px-3">
+                            <span className="min-w-0 truncate font-poppins text-[12px] text-ink-soft">{inviteUrl || '—'}</span>
+                            <button type="button" onClick={() => copy(inviteUrl, 'Invitation link copied')} disabled={!inviteUrl} aria-label="Copy invitation link" className="shrink-0 text-ink-muted hover:text-gold"><Copy className="size-5 -scale-x-100" /></button>
                         </div>
                     </section>
                     {Number(data.dashboard?.claimable_amount || 0) > 0 && <button type="button" onClick={claim} className="h-[38px] w-full rounded-[3px] bg-linear-to-b from-gold-light to-gold-dark text-[13px] font-semibold text-on-gold">Claim referral bonus ({DISPLAY_CURRENCY} {Number(data.dashboard.claimable_amount).toFixed(2)})</button>}

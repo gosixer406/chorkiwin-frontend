@@ -90,6 +90,14 @@ export function exchangeReturnDetected() {
 
 closeChannel();
 
+// 9 Wickets opens in this same window. Back from it through the browser's Back
+// button the page can be restored as it was left, launch flag included: being
+// on screen again is the return, so the flag is cleared before any other
+// pageshow listener (this one is added first, when the module loads) looks.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) exchangeAwaitingLeave = false;
+});
+
 export function rememberExchangeReturnPath(path) {
   localStorage.setItem(EXCHANGE_RETURN_PATH_KEY, String(path || "/sports"));
 }

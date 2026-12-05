@@ -8,6 +8,7 @@ import ProtectedRoute from './components/protected-route';
 import GameSession from './components/game-session';
 import ExchangeReturn from './components/exchange-return';
 import OpenGame from './pages/open-game';
+import { finishCasinoGameOnReturn } from './lib/casino-game-tab';
 import SingleTabGuard from './components/single-tab-guard';
 import { SplashCloser, StartupFallback } from './components/preloader';
 import PwaInstallBar from './components/pwa-install-bar';
@@ -128,8 +129,12 @@ export default function App() {
       // balance, then synchronously remove the stale card loader on return.
       if (event.persisted) {
         flushSync(() => setRouterKey((key) => key + 1))
+        // Back from a casino game opened in this window.
+        finishCasinoGameOnReturn()
       }
     }
+    // Loaded again after a casino game (provider exit or a fresh Back).
+    finishCasinoGameOnReturn()
 
     window.addEventListener('pageswap', hideLeavingLaunchLoader)
     window.addEventListener('pagereveal', hideLaunchLoader)
@@ -208,6 +213,12 @@ export default function App() {
         {
           path: '/signup',
           element: <NewLogin key="signup" />
+        },
+        // Hidden (not linked anywhere): sign-up with a Master Agent's promo
+        // code, shared by the agent as /sign-up?promo=CODE.
+        {
+          path: '/sign-up',
+          element: <NewLogin key="sign-up" />
         },
       ]
     },

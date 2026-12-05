@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
-import { ArrowDownToLine, LockKeyhole, SquarePen } from "lucide-react";
+import { LockKeyhole, SquarePen } from "lucide-react";
 import Reload from "@/components/reload";
 import { loginBalanceShown, setUser, setWallet } from "@/lib/auth";
 import {
@@ -99,6 +99,33 @@ export default function Header() {
       {isLoggedIn ? (
         <div className="flex min-w-0 items-center gap-1">
           <div className="flex h-8 min-w-0 items-center gap-1.5 sm:h-9 sm:gap-2">
+            <div className="pr-2">
+              <button
+                type="button"
+                onClick={promptPwaInstall}
+                aria-label="Install the app"
+                title="Download App"
+                className=" grid h-8 w-8 shrink-0 place-items-center rounded  place-items-cente border border-[var(--c-gold)] text-[var(--c-gold)] transition-opacity hover:opacity-80 "
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="lucide lucide-download"
+                  aria-hidden="true"
+                >
+                  <path d="M12 15V3"></path>
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <path d="m7 10 5 5 5-5"></path>
+                </svg>
+              </button>
+            </div>
             {/* Main above Exp; one loader for both while refreshing. */}
             <div
               className="flex shrink-0 flex-col items-start justify-center gap-0.5 whitespace-nowrap leading-none"
@@ -138,19 +165,37 @@ export default function Header() {
                 </small>
               </Link>
             )}
-            <button
-              type="button"
-              onClick={promptPwaInstall}
-              aria-label="Install the app"
-              title="Install App"
-              className="grid size-6 shrink-0 place-items-center  bg-green-500 text-white transition-opacity hover:opacity-80 sm:size-7"
-            >
-              <ArrowDownToLine className="size-3.5" strokeWidth={2.5} />
-            </button>
           </div>
         </div>
       ) : (
         <div className="flex items-center gap-2">
+          <div className="">
+            <button
+                type="button"
+                onClick={promptPwaInstall}
+                aria-label="Install the app"
+              title="Download App"
+              className=" grid h-8 w-8 shrink-0 place-items-center rounded  place-items-cente border border-[var(--c-gold)] text-[var(--c-gold)] transition-opacity hover:opacity-80 "
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="lucide lucide-download"
+                aria-hidden="true"
+              >
+                <path d="M12 15V3"></path>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <path d="m7 10 5 5 5-5"></path>
+              </svg>
+            </button>
+          </div>
           <Link
             to="/login"
             aria-label="Sign up for an account"

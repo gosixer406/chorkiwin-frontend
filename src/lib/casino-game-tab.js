@@ -1,81 +1,63 @@
-// Casino games open in their own browser tab instead of a frame on the site,
-// the way gamex24 does it: the click opens this site's /open-game/... page in
-// that tab, which shows the top bar (logo and close) while it asks the backend
-// for the launch URL, then moves the tab on to the provider.
+// Casino games open in this same window (no new tab): the game tile shows a
+// loader while the backend makes the launch URL, then the window moves on to
+// the provider. The player comes back with the browser's Back button or the
+// provider's exit (public/game-return.html), which loads the site again.
 //
-//   * One tab for every casino game (a named window): opening another game
-//     replaces the one running, so two casino sessions never share a balance.
-//   * While that tab is open the site is "away on a game", so the 5-minute
-//     away sign-out does not end the player's session.
-//   * When the tab closes (or the provider sends the player back to the site)
-//     the game session is closed and the wallet refreshed.
+//   * Before leaving, a marker is saved. When the site shows again with that
+//     marker set, the game is over: the game session is closed and the wallet
+//     refreshed (what the old tab watcher did when the game tab closed).
+//   * While the player is on the game the site is "away on a game", so the
+//     5-minute away sign-out does not end the player's session.
 import { api } from '@/lib/api'
-import { markGameAway, markSeen, returnFromGame } from '@/lib/away-logout'
+import { normalizeGame } from '@/lib/games'
+import { leaveForGame, markSeen, returnFromGame } from '@/lib/away-logout'
 import { requestAccountRefresh } from '@/lib/refresh-account'
 
-const TAB_NAME = 'velki_casino_game'
-const WATCH_MS = 1000
+const CASINO_ACTIVE_KEY = 'velki_casino_game_active'
+// Read by public/game-return.html: where the provider's exit button lands.
+const CASINO_RETURN_PATH_KEY = 'velki_casino_return_path'
 export const OPEN_GAME_PREFIX = '/open-game/'
 
-let gameTab = null
-let watcher = 0
-
-/** `/open-game/<platform>/<game uid>?name=<game name>` */
+/** `/open-game/<platform>/<game uid>?name=<game name>` (old links still work). */
 export function openGamePath({ uid, name = 'Game', platform = 1 }) {
     return `${OPEN_GAME_PREFIX}${platform}/${encodeURIComponent(uid)}?name=${encodeURIComponent(name || 'Game')}`
 }
 
-// The provider sent the player back to this site inside the game tab: the game is over.
-// The /open-game page itself is this site too, but the game has not started yet.
-function backOnSite(tab) {
-    try {
-        const { href, origin, pathname } = tab.location
-        return href !== 'about:blank' && origin === window.location.origin && !pathname.startsWith(OPEN_GAME_PREFIX)
-    } catch {
-        return false // the live provider page is cross-origin
-    }
+// Reference catalogue tiles carry a placeholder id: find the live game by name.
+export async function resolveGameUid({ uid, name }) {
+    if (!String(uid).startsWith('reference:')) return uid
+    const response = await api.get(`/api/9w/hall/games?search=${encodeURIComponent(name)}&limit=20`)
+    const matches = (response.data || []).map(normalizeGame)
+    const game = matches.find((candidate) => candidate.name.trim().toLowerCase() === String(name).trim().toLowerCase()) || matches[0]
+    if (!game) throw new Error('This provider game is temporarily unavailable.')
+    return game.uid
 }
 
-function finish() {
-    window.clearInterval(watcher)
-    watcher = 0
-    gameTab = null
+/** Leave the site for the provider's game, in this window. */
+export function enterCasinoGame(gameUrl) {
+    try {
+        localStorage.setItem(CASINO_ACTIVE_KEY, String(Date.now()))
+        localStorage.setItem(CASINO_RETURN_PATH_KEY, `${window.location.pathname}${window.location.search}${window.location.hash}`)
+    } catch { /* storage unavailable: the wallet poll still catches up */ }
+    leaveForGame()
+    window.location.assign(gameUrl)
+}
+
+/**
+ * The site is on screen again after a casino game: close the game session and
+ * refresh the wallet. Returns true when there was a game to finish.
+ */
+export function finishCasinoGameOnReturn() {
+    if (window.location.pathname.startsWith(OPEN_GAME_PREFIX)) return false
+    let active
+    try {
+        active = !!localStorage.getItem(CASINO_ACTIVE_KEY)
+        if (active) localStorage.removeItem(CASINO_ACTIVE_KEY)
+    } catch { return false }
+    if (!active) return false
     returnFromGame({ force: true })
     markSeen()
     api.post('/api/9w/close', {}).catch(() => {})
     requestAccountRefresh()
+    return true
 }
-
-/**
- * Open the game tab on /open-game/... and watch it until the player leaves.
- * Must run synchronously inside the click: browsers block windows opened
- * after an awaited request. Returns null when the browser refused (popup
- * blocker, in-app webview); the caller then opens the game on the site.
- */
-export function openCasinoGameTab(game) {
-    let tab
-    try {
-        tab = window.open(openGamePath(game), TAB_NAME)
-    } catch {
-        return null
-    }
-    if (!tab) return null
-    try {
-        tab.focus()
-    } catch {
-        /* Focus is a hint only. */
-    }
-    gameTab = tab
-    markGameAway()
-    window.clearInterval(watcher)
-    watcher = window.setInterval(() => {
-        if (gameTab !== tab) return
-        if (tab.closed || backOnSite(tab)) return finish()
-        // Keep the away sign-out off while the game is open; a hidden page's
-        // timer may run only once a minute, the flag only has to stay set.
-        markGameAway()
-    }, WATCH_MS)
-    return tab
-}
-
-export const casinoGameTabOpen = () => !!gameTab && !gameTab.closed
