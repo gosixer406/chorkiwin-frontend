@@ -81,6 +81,33 @@ const Fishing = lazy(() => import("./fishing"));
 const Arcade = lazy(() => import("./arcade"));
 const Lottery = lazy(() => import("./lottery"));
 
+// One notice is often several points in one line, each led by an emoji
+// ("🎉 … 🇧🇩 … 💳 …"). Break it before each emoji (or flag) so every point
+// gets its own line; an emoji run with no text after it stays on the line
+// before it. Line breaks the admin typed are kept.
+const NOTICE_POINT_START = /(?=(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}))/u;
+const NOTICE_TEXT = /[\p{L}\p{N}]/u;
+
+function splitNoticePoints(message = "") {
+  const points = [];
+  for (const line of String(message).split(/\r?\n/)) {
+    for (const piece of line.split(NOTICE_POINT_START)) {
+      const text = piece.trim();
+      if (!text) continue;
+      const last = points.length - 1;
+      // Join pieces that are only emoji to the point they belong to.
+      if (last >= 0 && !NOTICE_TEXT.test(points[last])) {
+        points[last] = `${points[last]} ${text}`;
+      } else if (last >= 0 && !NOTICE_TEXT.test(text)) {
+        points[last] = `${points[last]} ${text}`;
+      } else {
+        points.push(text);
+      }
+    }
+  }
+  return points;
+}
+
 function AnnouncementDrawer({ open, onClose, notices }) {
   useEffect(() => {
     if (!open) return undefined;
@@ -136,9 +163,11 @@ function AnnouncementDrawer({ open, onClose, notices }) {
                     <span className="h-3.5 w-1 shrink-0 rounded-[1px] bg-ink" />
                     {notice.title || "Announcement"}
                   </h3>
-                  <p className="whitespace-pre-wrap font-bangla text-sm leading-6 text-ink-soft">
-                    {notice.message}
-                  </p>
+                  <ul className="flex flex-col gap-1.5 font-bangla text-sm leading-6 text-ink-soft">
+                    {splitNoticePoints(notice.message).map((point, pointIndex) => (
+                      <li key={pointIndex}>{point}</li>
+                    ))}
+                  </ul>
                   {notice.starts_at && (
                     <p className="mt-1.5 text-xs text-ink-soft">
                       From Time: {formatAnnouncementTime(notice.starts_at)}
@@ -674,9 +703,9 @@ export default function Popular() {
             fill="var(--c-gold)"
           />
         </svg>
-        <PageMarquee className="font-bangla text-ink-soft text-base leading-none">
+        <PageMarquee className="font-noto-bangla text-ink-soft text-base leading-normal">
           {notices.map((notice, index) => (
-            <span key={index} className="w-max text-nowrap">
+            <span key={index} className="w-max font-noto-bangla text-nowrap">
               {notice}
             </span>
           ))}

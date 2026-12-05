@@ -23,6 +23,7 @@
   --font-poppins: "Poppins", "Inter", ui-sans-serif, sans-serif;
   --font-roboto: "Roboto", "Inter", ui-sans-serif, sans-serif;
   --font-bangla: "Hind Siliguri", "Inter", ui-sans-serif, sans-serif;
+  --font-noto-bangla: "Noto Sans Bengali", "Hind Siliguri", ui-sans-serif, sans-serif;
 }
 /* Site palette, sampled from the reference screenshots: charcoal + sky blue, one theme.
    Components use the Tailwind names (bg-page, bg-surface, border-line, text-ink-soft, text-gold …). */

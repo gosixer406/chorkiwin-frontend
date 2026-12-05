@@ -31,6 +31,14 @@ export function markGameAway() {
     write(GAME_AWAY_KEY, Date.now())
 }
 
+// The site leaves this window for a game (same-window launch). The flag is set
+// again as the page unloads: while the provider page loads, the site is still
+// visible and its 5s stamp could clear the flag before it actually leaves.
+export function leaveForGame() {
+    markGameAway()
+    window.addEventListener('pagehide', markGameAway, { once: true })
+}
+
 export function isAwayTooLong() {
     if (read(GAME_AWAY_KEY)) return false
     const lastSeen = read(LAST_SEEN_KEY)

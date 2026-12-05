@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import GameImage from "@/components/game-image";
+import Loader from "@/components/loader";
 
 export default function GameCard({
   item,
@@ -21,9 +22,16 @@ export default function GameCard({
         type="button"
         onClick={onLaunch}
         disabled={launching || !onLaunch}
-        className="block aspect-square w-full overflow-hidden disabled:cursor-wait"
+        className="relative block aspect-square w-full overflow-hidden disabled:cursor-wait"
         aria-label={item.name}
+        aria-busy={launching}
       >
+        {/* Opening the game: a loader over the tile until the provider page loads. */}
+        {launching && (
+          <span className="absolute inset-0 z-10 grid place-items-center bg-black/55">
+            <Loader label="" className="" />
+          </span>
+        )}
         <GameImage
           src={item.img}
           fallback={item.fallbackImg}

@@ -7,12 +7,17 @@
 <body style="background:#1C1C1C">
     <script>
         // The game provider sends the player here on exit: inside the site's
-        // game frame, or in the casino game tab (window name below).
+        // game frame, or in the site's own window (casino games open there).
         if (window.parent !== window) window.parent.postMessage('velki:game-exit', window.location.origin)
         else {
-            // A tab the site opened may close itself; the site tab sees it close.
-            if (window.name === 'velki_casino_game') window.close()
-            setTimeout(function () { window.location.replace('/') }, 300)
+            // Back to the page the game was opened from; the site sees the
+            // game marker on load, closes the game session and refreshes the wallet.
+            var back = '/'
+            try {
+                var saved = localStorage.getItem('velki_casino_return_path') || ''
+                if (saved.charAt(0) === '/' && saved.charAt(1) !== '/' && saved.indexOf('\\') < 0) back = saved
+            } catch (e) { /* storage unavailable */ }
+            window.location.replace(back)
         }
     </script>
 </body>
