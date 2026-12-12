@@ -52,9 +52,33 @@ function readSavedEntry() {
   }
 }
 
-function readSavedHomeSections() {
-  return readSavedEntry()?.data ?? null;
+// The last copy saved for anyone on this browser: banners differ only by the
+// viewer's upline, so after a sign-in (new viewer) the slider still shows at
+// once from it and is swapped for the viewer's own copy when that arrives.
+const HOME_SECTIONS_LAST_KEY = "velki_home_sections_last_v1";
+
+function readLastHomeSections() {
+  try {
+    return JSON.parse(localStorage.getItem(HOME_SECTIONS_LAST_KEY) || "null");
+  } catch {
+    return null;
+  }
 }
+
+function readSavedHomeSections() {
+  return readSavedEntry()?.data ?? readLastHomeSections();
+}
+
+// Start the first banner image now, before React draws the page.
+(() => {
+  if (typeof window === "undefined") return;
+  const first = (readSavedHomeSections()?.hero_slides ?? []).find((slide) => slide?.image_url);
+  if (!first) return;
+  const img = new Image();
+  img.fetchPriority = "high";
+  img.decoding = "async";
+  img.src = apiAssetUrl(first.image_url);
+})();
 
 function homeSectionsFresh() {
   const at = readSavedEntry()?.at;
@@ -67,6 +91,7 @@ function saveHomeSections(data) {
       HOME_SECTIONS_KEY,
       JSON.stringify({ viewer: homeSectionsViewer(), data, at: Date.now() }),
     );
+    localStorage.setItem(HOME_SECTIONS_LAST_KEY, JSON.stringify(data));
   } catch {
     // Storage full or blocked: the page still works without it.
   }
