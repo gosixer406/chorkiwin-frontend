@@ -4,6 +4,7 @@ import Header from "./header"
 import Footer from "./footer"
 import Nav from "./nav"
 import Support from '../../components/support'
+import LoginPopup from '../../components/login-popup'
 
 export default function Index() {
     const router = useLocation();
@@ -13,6 +14,8 @@ export default function Index() {
     return (
         <>
             <Support className="mb-24" />
+            {/* Master Agent's Player Popup announcements, after sign-in. */}
+            <LoginPopup />
             <div className='new-version-shell relative z-1 mx-auto flex h-dvh min-h-0 w-full max-w-[430px] flex-col gap-y-0 overflow-hidden bg-page font-inter text-sm text-white'>
                 {is_profile &&
                     <Header />

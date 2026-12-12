@@ -13,6 +13,75 @@ export const TENANT_HOST = (import.meta.env.VITE_TENANT_DOMAIN || window.locatio
 // Caches that only speed up first paint and can be thrown away at any time.
 const DISPOSABLE_STORAGE_KEYS = ['velki_home_catalogues_v1', 'velki_home_sections_v1', 'velki_login_banner_v1']
 let refreshRequest = null
+
+// App (client) token: the backend serves only our own sites. Every request
+// carries X-Client-Token, a short-lived JWT the backend gives to this site's
+// origin (POST /api/auth/client-token); it is renewed a minute before expiry
+// and fetched again when the backend says it is missing or stale.
+const CLIENT_TOKEN_KEY = 'velki_client_token'
+const CLIENT_TOKEN_PATH = '/api/auth/client-token'
+let clientToken = null
+let clientTokenRequest = null
+
+function readClientToken() {
+    if (clientToken) return clientToken
+    try {
+        clientToken = JSON.parse(sessionStorage.getItem(CLIENT_TOKEN_KEY) || 'null')
+    } catch {
+        clientToken = null
+    }
+    return clientToken
+}
+
+// Set when the API's CORS does not accept X-Client-Token yet (an older backend):
+// the header is then left out for this browser session, so nothing breaks.
+// A backend that requires the token says so (CLIENT_TOKEN_REQUIRED) and the
+// header is turned back on.
+const CLIENT_TOKEN_OFF_KEY = 'velki_client_token_off'
+const clientTokenOff = () => {
+    try { return sessionStorage.getItem(CLIENT_TOKEN_OFF_KEY) === '1' } catch { return false }
+}
+const setClientTokenOff = (off) => {
+    try {
+        if (off) sessionStorage.setItem(CLIENT_TOKEN_OFF_KEY, '1')
+        else sessionStorage.removeItem(CLIENT_TOKEN_OFF_KEY)
+    } catch { /* storage blocked */ }
+}
+
+function forgetClientToken() {
+    clientToken = null
+    try { sessionStorage.removeItem(CLIENT_TOKEN_KEY) } catch { /* storage blocked */ }
+}
+
+async function getClientToken(force = false) {
+    if (!force && clientTokenOff()) return null
+    const cached = readClientToken()
+    if (!force && cached?.token && cached.expiresAt - Date.now() > 60_000) return cached.token
+    if (clientTokenRequest) return clientTokenRequest
+    clientTokenRequest = (async () => {
+        try {
+            const response = await fetch(`${API_BASE}${CLIENT_TOKEN_PATH}`, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'X-Tenant': TENANT_HOST },
+            })
+            const payload = await parseResponse(response)
+            const token = payload.data?.client_token
+            if (!token) return null
+            clientToken = { token, expiresAt: Date.now() + Number(payload.data.expires_in || 900) * 1000 }
+            try { sessionStorage.setItem(CLIENT_TOKEN_KEY, JSON.stringify(clientToken)) } catch { /* storage blocked */ }
+            return token
+        } catch {
+            // The API still answers while the backend only reports missing tokens.
+            return null
+        }
+    })().finally(() => {
+        clientTokenRequest = null
+    })
+    return clientTokenRequest
+}
+
+const isClientTokenError = (error) =>
+    error?.status === 401 && error?.payload?.errors?.code === 'CLIENT_TOKEN_REQUIRED'
 const responseCache = new Map()
 const inFlightGets = new Map()
 
@@ -77,12 +146,17 @@ async function refreshAccessToken() {
     if (refreshRequest) return refreshRequest
 
     refreshRequest = (async () => {
+        const appToken = await getClientToken()
         const session = readSession()
         if (!session.refreshToken) return null
 
         const response = await fetch(`${API_BASE}/api/auth/refresh`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${session.refreshToken}`, 'X-Tenant': TENANT_HOST },
+            headers: {
+                Authorization: `Bearer ${session.refreshToken}`,
+                'X-Tenant': TENANT_HOST,
+                ...(appToken ? { 'X-Client-Token': appToken } : {}),
+            },
         })
         const payload = await parseResponse(response)
         const accessToken = payload.data?.access_token
@@ -100,11 +174,13 @@ async function refreshAccessToken() {
 }
 
 async function executeApiRequest(path, options = {}) {
-    const { auth = true, retry = true, body, headers, ...requestOptions } = options
+    const { auth = true, retry = true, clientRetry = true, body, headers, ...requestOptions } = options
     const session = readSession()
     const requestHeaders = new Headers(headers || {})
     requestHeaders.set('Accept', 'application/json')
     requestHeaders.set('X-Tenant', TENANT_HOST)
+    const appToken = await getClientToken()
+    if (appToken) requestHeaders.set('X-Client-Token', appToken)
     if (body !== undefined && !(body instanceof FormData)) {
         requestHeaders.set('Content-Type', 'application/json')
     }
@@ -120,6 +196,22 @@ async function executeApiRequest(path, options = {}) {
         })
         return await parseResponse(response)
     } catch (error) {
+        // Missing / stale app token: get a fresh one and send the request once more.
+        if (isClientTokenError(error)) {
+            setClientTokenOff(false)
+            forgetClientToken()
+            if (clientRetry && (await getClientToken(true))) {
+                return executeApiRequest(path, { ...options, clientRetry: false })
+            }
+            throw error
+        }
+        // No HTTP answer at all while the app token was sent: most likely the
+        // API's CORS refused the X-Client-Token header (older backend). Send it
+        // once more without the header, and leave it out from now on.
+        if (appToken && !error?.status && clientRetry) {
+            setClientTokenOff(true)
+            return executeApiRequest(path, { ...options, clientRetry: false })
+        }
         if (auth && retry && error.status === 401 && session.refreshToken) {
             try {
                 const accessToken = await refreshAccessToken()
@@ -179,3 +271,7 @@ export function apiAssetUrl(value) {
     if (/^(https?:|data:|blob:)/i.test(value)) return value
     return `${API_ORIGIN}${value.startsWith('/') ? value : `/${value}`}`
 }
+
+// Ask for the app token as soon as the site loads, in parallel with the page
+// itself, so the first API calls do not wait for it.
+if (typeof window !== 'undefined') getClientToken().catch(() => {})
