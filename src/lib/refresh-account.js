@@ -7,6 +7,7 @@ const EXCHANGE_RELAUNCH_AFTER_KEY = "velki_exchange_relaunch_after";
 const EXCHANGE_RETURN_PATH_KEY = "velki_exchange_return_path";
 const EXCHANGE_TRANSFER_KEY = "velki_exchange_transfer_id";
 const EXCHANGE_TAB_TRANSFER_KEY = "velki_exchange_tab_transfer_id";
+// Left by sessions of the old 9Wickets provider; it is no longer used.
 const EXCHANGE_LEGACY_COLLECT_KEY = "velki_exchange_legacy_collect";
 const NINE_WICKET_TRANSFER_PREFIX = "NWD-";
 let exchangeCollectRequest = null;
@@ -247,31 +248,7 @@ function clearExchangeMarkers() {
   localStorage.removeItem(EXCHANGE_TRANSFER_KEY);
 }
 
-// The server tracks 9Wicket money itself, but an old V3 session is retried only
-// from the browser, so its id is kept after it stops blocking new launches.
-function parkUnfinishedExchange() {
-  const transferId = localStorage.getItem(EXCHANGE_TRANSFER_KEY) || "";
-  if (!transferId.startsWith(NINE_WICKET_TRANSFER_PREFIX)) {
-    localStorage.setItem(EXCHANGE_LEGACY_COLLECT_KEY, transferId || "latest");
-  }
-  clearExchangeMarkers();
-}
-
-function retryParkedLegacyCollect() {
-  const saved = localStorage.getItem(EXCHANGE_LEGACY_COLLECT_KEY);
-  if (!saved) return;
-  api
-    .post("/api/sports/collect", saved === "latest" ? {} : { transfer_id: saved })
-    .then((response) => {
-      const note = String(response.data?.note || "").toLowerCase();
-      if (!note.includes("already in progress")) {
-        localStorage.removeItem(EXCHANGE_LEGACY_COLLECT_KEY);
-      }
-    })
-    .catch(() => {
-      /* Stays saved and is retried on the next launch. */
-    });
-}
+localStorage.removeItem(EXCHANGE_LEGACY_COLLECT_KEY);
 
 export async function collectActiveExchange({
   attempts = 3,
@@ -294,6 +271,11 @@ export async function collectActiveExchange({
     clearExchangeMarkers();
     return { active: false, settled: true, stale: true };
   }
+  // A session of the old 9Wickets provider: nothing here can collect it.
+  if (targetTransferId && !targetTransferId.startsWith(NINE_WICKET_TRANSFER_PREFIX)) {
+    clearExchangeMarkers();
+    return { active: false, settled: true, stale: true };
+  }
   if (exchangeCollectRequest) return exchangeCollectRequest;
 
   emitExchangeSync(true);
@@ -313,13 +295,8 @@ export async function collectActiveExchange({
         ) {
           return { active: false, settled: true, stale: true };
         }
-        // A session opened before the Merchant API switch still has its
-        // balance with the old provider, so it must collect from there.
-        const collectPath = targetTransferId.startsWith(NINE_WICKET_TRANSFER_PREFIX)
-          ? "/api/9wicket/collect"
-          : "/api/sports/collect";
         const response = await api.post(
-          collectPath,
+          "/api/9wicket/collect",
           targetTransferId ? { transfer_id: targetTransferId } : {},
         );
         const note = String(
@@ -392,7 +369,6 @@ export function exchangeReturnPending() {
 }
 
 export async function waitForExchangeRelaunch() {
-  retryParkedLegacyCollect();
   // An explicit new launch first retrieves any previous transfer. Ordinary
   // site focus and refresh never do this while the provider tab is open.
   if (
@@ -411,7 +387,7 @@ export async function waitForExchangeRelaunch() {
     localStorage.getItem(EXCHANGE_ACTIVE_KEY) === "1" ||
     exchangeExitObserved()
   ) {
-    parkUnfinishedExchange();
+    clearExchangeMarkers();
   }
   const relaunchAfter = Number(
     localStorage.getItem(EXCHANGE_RELAUNCH_AFTER_KEY) || 0,

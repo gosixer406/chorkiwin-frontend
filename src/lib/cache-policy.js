@@ -9,7 +9,6 @@ const SITE_CONTENT_PATHS = new Set(['/api/home-sections', '/api/notices', '/api/
 export function responseCacheTtl(path) {
     if (path.startsWith('/api/9w/games/')) return CATALOGUE_TTL_MS
     if (path.startsWith('/api/9w/hall/')) return CATALOGUE_TTL_MS
-    if (path.startsWith('/api/sports/games') || path === '/api/sports/providers') return 60 * 1000
     if (SITE_CONTENT_PATHS.has(path)) return SITE_CONTENT_TTL_MS
     return 0
 }

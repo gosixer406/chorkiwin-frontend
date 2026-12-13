@@ -140,7 +140,6 @@ describe('responseCacheTtl', () => {
 
     it('keeps the catalogue cache as it was', () => {
         assert.equal(responseCacheTtl('/api/9w/hall/games?x=1'), 300_000)
-        assert.equal(responseCacheTtl('/api/sports/providers'), 60_000)
     })
 
     it('never caches money or account data', () => {
