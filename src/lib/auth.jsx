@@ -3,6 +3,24 @@ import { clearSession, readSession, writeSession } from './api';
 
 const savedSession = readSession();
 
+// A new id each time the player signs in (not on a page reload or a token
+// refresh): "Close" on a login popup hides it for this login only.
+const LOGIN_ID_KEY = 'velki_login_id';
+export function currentLoginId() {
+    try {
+        return localStorage.getItem(LOGIN_ID_KEY) || '';
+    } catch {
+        return '';
+    }
+}
+function startNewLogin() {
+    try {
+        localStorage.setItem(LOGIN_ID_KEY, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    } catch {
+        // Storage blocked: popups closed with Close show again next time.
+    }
+}
+
 const Auth = createSlice({
     name: 'auth',
     initialState: {
@@ -27,6 +45,7 @@ const Auth = createSlice({
             state.accessToken = accessToken;
             state.refreshToken = refreshToken;
             state.freshLogin = true;
+            startNewLogin();
             writeSession({ user, accessToken, refreshToken });
         },
         loginBalanceShown(state) {

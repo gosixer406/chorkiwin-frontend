@@ -2,14 +2,21 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { X } from 'lucide-react'
 import { api, apiAssetUrl } from '@/lib/api'
+import { currentLoginId } from '@/lib/auth'
 
 // Player Popup announcements: after the player signs in, each live popup its
 // Master Agent (or anyone above it) posted opens in the middle of the screen,
-// one after another. "Close" hides that popup for 1 hour, "Don't show today"
-// for 24 hours, on this browser. Editing the popup shows it again.
+// one after another. "Close" hides that popup until the player signs in
+// again (it stays hidden across page reloads of this login); "Don't show
+// today" hides it until midnight. On this browser. Editing the popup shows it
+// again.
 
-const CLOSE_MS = 60 * 60 * 1000
-const TODAY_MS = 24 * 60 * 60 * 1000
+/** Local midnight that ends today. */
+const endOfToday = () => {
+  const d = new Date()
+  d.setHours(24, 0, 0, 0)
+  return d.getTime()
+}
 const storageKey = (userId) => `velki_popup_closed:${userId || 'me'}`
 
 function readClosed(userId) {
@@ -21,10 +28,12 @@ function readClosed(userId) {
   }
 }
 
-function isHidden(closed, popup, now) {
+function isHidden(closed, popup, now, loginId) {
   const entry = closed[popup.id]
   if (!entry) return false
   if ((entry.v || '') !== (popup.updated_at || '')) return false
+  // Closed during this login: hidden until the next sign-in.
+  if ('login' in entry) return entry.login === loginId
   return now < Number(entry.until || 0)
 }
 
@@ -42,7 +51,8 @@ export default function LoginPopup() {
         const list = Array.isArray(response.data) ? response.data : []
         const closed = readClosed(userId)
         const now = Date.now()
-        setQueue(list.filter((popup) => !isHidden(closed, popup, now)))
+        const loginId = currentLoginId()
+        setQueue(list.filter((popup) => !isHidden(closed, popup, now, loginId)))
       })
       .catch(() => {})
     return () => {
@@ -52,12 +62,16 @@ export default function LoginPopup() {
 
   const current = isLoggedIn ? queue[0] : null
 
-  const dismiss = useCallback((forMs) => {
+  // 'close': until the next sign-in; 'today': until midnight.
+  const dismiss = useCallback((mode) => {
     setQueue((list) => {
       const popup = list[0]
       if (popup) {
         const closed = readClosed(userId)
-        closed[popup.id] = { until: Date.now() + forMs, v: popup.updated_at || '' }
+        const v = popup.updated_at || ''
+        closed[popup.id] = mode === 'today'
+          ? { until: endOfToday(), v }
+          : { login: currentLoginId(), v }
         try {
           localStorage.setItem(storageKey(userId), JSON.stringify(closed))
         } catch {
@@ -70,7 +84,7 @@ export default function LoginPopup() {
 
   useEffect(() => {
     if (!current) return undefined
-    const onKey = (event) => { if (event.key === 'Escape') dismiss(CLOSE_MS) }
+    const onKey = (event) => { if (event.key === 'Escape') dismiss('close') }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [current, dismiss])
@@ -84,12 +98,12 @@ export default function LoginPopup() {
       aria-modal="true"
       aria-label={current.title || 'Announcement'}
       className="fixed inset-0 z-[22000] flex items-center justify-center bg-black/70 p-5 backdrop-blur-[2px]"
-      onClick={(event) => { if (event.target === event.currentTarget) dismiss(CLOSE_MS) }}
+      onClick={(event) => { if (event.target === event.currentTarget) dismiss('close') }}
     >
       <div className="relative w-full max-w-[380px] overflow-hidden rounded-2xl border border-white/10 bg-[linear-gradient(180deg,#24303a_0%,#141a20_100%)] shadow-[0_24px_60px_rgba(0,0,0,.5)]">
         <button
           type="button"
-          onClick={() => dismiss(CLOSE_MS)}
+          onClick={() => dismiss('close')}
           aria-label="Close announcement"
           className="absolute right-2.5 top-2.5 z-10 grid size-8 place-items-center rounded-full bg-black/55 text-white transition-opacity hover:opacity-80"
         >
@@ -115,14 +129,14 @@ export default function LoginPopup() {
         <div className="grid grid-cols-2 gap-2.5 px-5 pb-5 pt-4">
           <button
             type="button"
-            onClick={() => dismiss(TODAY_MS)}
+            onClick={() => dismiss('today')}
             className="h-10 rounded-lg border border-[#26FFBE] font-poppins text-[12px] font-semibold text-[#26FFBE] transition-opacity hover:opacity-80"
           >
             Don&apos;t show today
           </button>
           <button
             type="button"
-            onClick={() => dismiss(CLOSE_MS)}
+            onClick={() => dismiss('close')}
             className="h-10 rounded-lg bg-[#26FFBE] font-poppins text-[13px] font-bold text-[#0d1115] transition-opacity hover:opacity-90"
           >
             Close
