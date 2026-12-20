@@ -1,5 +1,6 @@
 import { clearSeen, returnFromGame } from './away-logout'
 import { responseCacheTtl } from './cache-policy'
+import { isMaintenanceResponse, reportMaintenance } from './maintenance'
 const API_ORIGIN =(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 // In dev, API calls go through the Vite /api proxy so they stay same-origin.
 // The backend's CORS only allows localhost, so a phone opening the dev server
@@ -132,6 +133,9 @@ async function parseResponse(response) {
     const payload = contentType.includes('application/json')
         ? await response.json()
         : { success: response.ok, message: await response.text() }
+
+    // API in maintenance: <MaintenanceGate> takes over the screen.
+    if (isMaintenanceResponse(response.status, payload)) reportMaintenance(payload.message)
 
     if (!response.ok || payload.success === false) {
         const error = new Error(payload.message || `Request failed (${response.status})`)

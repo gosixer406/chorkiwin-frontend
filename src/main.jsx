@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './assets/scss/style.scss'
 import App from './App.jsx'
+import MaintenanceGate from './components/maintenance-gate'
 import { Provider } from 'react-redux'
 import { Store } from './lib/store.jsx'
 import { recoverByReload } from './lib/error-recovery'
@@ -31,7 +32,9 @@ else setTimeout(warmAuthPages, 1500)
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Provider store={Store}>
-      <App />
+      <MaintenanceGate>
+        <App />
+      </MaintenanceGate>
     </Provider>
   </StrictMode>,
 )
